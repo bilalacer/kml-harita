@@ -9,6 +9,9 @@
 <meta name="apple-mobile-web-app-title" content="KML Harita">
 <meta name="theme-color" content="#111">
 <title>KML Harita</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   :root{--acc:#ffd400;--bg:rgba(20,20,20,.88);--ink:#fff}
@@ -620,6 +623,12 @@ $('bDelP').onclick = () => { parcels.clearLayers(); toast('Parseller silindi'); 
 $('bMenu').onclick = () => $('panel').classList.toggle('open');
 $('bClose').onclick = () => $('panel').classList.remove('open');
 renderList();
+
+/* ---------- Çevrimdışı çalışma ---------- */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('offline', () => toast('İnternet yok: harita, KML, konum ve ölçüm çalışır; yeni uydu görüntüsü ve parsel sorgusu çalışmaz', 4000));
+window.addEventListener('online', () => toast('İnternet bağlantısı geri geldi'));
 }
 </script>
 </body>
