@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KML Harita">
+<meta name="theme-color" content="#111">
+<title>KML Harita</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{--acc:#ffd400;--bg:rgba(20,20,20,.88);--ink:#fff}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;font:15px/1.4 -apple-system,system-ui,sans-serif;color:var(--ink);overflow:hidden}
+  #map{position:fixed;inset:0}
+  .bar{position:fixed;z-index:1000;display:flex;flex-direction:column;gap:10px;
+       right:calc(12px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top))}
+  .btn{width:48px;height:48px;border-radius:12px;border:0;background:var(--bg);color:var(--ink);
+       display:grid;place-items:center;font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .btn.on{background:var(--acc);color:#000}
+  .btn svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #info{position:fixed;z-index:1000;left:calc(12px + env(safe-area-inset-left));right:calc(72px + env(safe-area-inset-right));
+        bottom:calc(14px + env(safe-area-inset-bottom));background:var(--bg);border-radius:12px;padding:8px 12px;
+        font-size:13px;font-variant-numeric:tabular-nums;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  #info b{color:var(--acc);font-weight:600}
+  #panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:60%;overflow:auto;background:#1b1b1b;
+         border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .25s}
+  #panel.open{transform:none}
+  #panel h2{margin:0 0 10px;font-size:17px}
+  .row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #333}
+  .row span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row button,.pbtn{border:0;border-radius:10px;padding:10px 14px;font-size:15px;background:#333;color:#fff}
+  .pbtn{background:var(--acc);color:#000;font-weight:600;width:100%;margin:6px 0}
+  .seg{display:flex;gap:6px;margin:6px 0 12px}.seg button{flex:1}
+  .seg button.on{background:var(--acc);color:#000}
+  input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+  #toast{position:fixed;z-index:1200;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);
+         background:var(--bg);padding:8px 14px;border-radius:10px;display:none;max-width:80%;text-align:center}
+  .leaflet-popup-content{font-size:14px;max-height:40vh;overflow:auto}
+  .lbl{background:rgba(0,0,0,.6);border:0;color:#fff;box-shadow:none;font-size:11px;padding:1px 4px}
+  .lbl::before{display:none}
+  #mBar,#pBar{position:fixed;z-index:1000;left:calc(10px + env(safe-area-inset-left));right:calc(70px + env(safe-area-inset-right));
+        bottom:calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-radius:14px;padding:10px;display:none;
+        box-shadow:0 2px 10px rgba(0,0,0,.5)}
+  #mBar button,#pBar button{border:0;border-radius:10px;padding:11px 6px;font-size:15px;background:#333;color:#fff}
+  #mBar .seg,#pBar .seg{margin:0;flex:1}#mBar .seg button.on,#pBar .seg button.on{background:var(--acc);color:#000}
+  .mtop{display:flex;gap:8px}.mtop .x{width:46px}
+  #mRes,#pRes{padding:10px 2px;font-size:15px;font-variant-numeric:tabular-nums;min-height:44px}
+  #mRes b,#pRes b{color:var(--acc)}
+  .mbtns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .mbtns .ok{background:var(--acc);color:#000;font-weight:600}
+  .snap{display:flex;align-items:center;gap:8px;padding-top:8px;font-size:14px;color:#ccc}
+  .vtx{background:#fff;border:3px solid #ff3b30;border-radius:50%}
+  .segl{background:rgba(255,59,48,.9);color:#fff;border:0;box-shadow:none;font-size:11px;padding:1px 5px;font-weight:600}
+  .segl::before,.res::before{display:none}
+  .res{background:#00b8d4;color:#000;border:0;font-weight:600;font-size:12px;padding:2px 6px}
+  .pform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+  .pform select,.pform input{width:100%;font-size:16px;padding:10px;border-radius:10px;border:0;background:#333;color:#fff}
+  .pform select{grid-column:1/-1}#pBar .go{grid-column:1/-1;background:var(--acc);color:#000;font-weight:600}
+  #pRes table{width:100%;border-collapse:collapse;font-size:14px}
+  #pRes td{padding:3px 0;border-bottom:1px solid #333}#pRes td:first-child{color:#aaa;width:40%}
+  #pRes{max-height:38vh;overflow:auto}
+  .plbl{background:#ff9100;color:#000;border:0;font-weight:700;font-size:12px;padding:2px 6px}
+  .plbl::before{display:none}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="bar">
+  <button class="btn" id="bFile" aria-label="KML yükle">
+    <svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></button>
+  <button class="btn" id="bLoc" aria-label="Konumum">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="btn" id="bCompass" aria-label="Pusula">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></button>
+  <button class="btn" id="bMeasure" aria-label="Ölçüm">
+    <svg viewBox="0 0 24 24"><path d="M3 17L17 3l4 4L7 21z M7 13l2 2 M10 10l2 2 M13 7l2 2"/></svg></button>
+  <button class="btn" id="bParsel" aria-label="Parsel sorgu">
+    <svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z M4 12h9v8 M13 4v8"/></svg></button>
+  <button class="btn" id="bMenu" aria-label="Katmanlar">
+    <svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z M3 13l9 5 9-5"/></svg></button>
+</div>
+
+<div id="info">Konum bekleniyor…</div>
+<div id="toast"></div>
+
+<div id="mBar">
+  <div class="mtop">
+    <div class="seg" id="mSeg"><button data-m="len">Mesafe</button><button data-m="area">Alan</button></div>
+    <button class="x" id="mX" aria-label="Ölçümü kapat">✕</button>
+  </div>
+  <div id="mRes"></div>
+  <div class="mbtns">
+    <button id="mGps">Konumum</button><button id="mUndo">Geri al</button>
+    <button id="mClr">Temizle</button><button id="mSave" class="ok">Kaydet</button>
+  </div>
+  <label class="snap"><input type="checkbox" id="mSnap" checked>KML köşelerine yakala</label>
+</div>
+
+<div id="pBar">
+  <div class="mtop">
+    <div class="seg" id="pSeg"><button data-p="map" class="on">Haritadan</button><button data-p="ap">Ada / Parsel</button></div>
+    <button class="x" id="pX" aria-label="Parsel sorguyu kapat">✕</button>
+  </div>
+  <div id="pMapV" class="pform">
+    <button class="go" id="pHere">Bulunduğum parseli sorgula</button>
+  </div>
+  <div id="pApV" class="pform" style="display:none">
+    <select id="sIl"></select>
+    <select id="sIlce"><option value="">İlçe seç</option></select>
+    <select id="sMah"><option value="">Mahalle / köy seç</option></select>
+    <input id="iAda" inputmode="numeric" placeholder="Ada">
+    <input id="iPar" inputmode="numeric" placeholder="Parsel">
+    <button class="go" id="pGo">Sorgula</button>
+  </div>
+  <div id="pRes">Parseli görmek için haritaya dokun.</div>
+</div>
+
+<div id="panel">
+  <h2>Altlık</h2>
+  <div class="seg" id="seg">
+    <button data-k="s" class="on">Uydu</button>
+    <button data-k="y">Hibrit</button>
+    <button data-k="m">Yol</button>
+  </div>
+  <label class="row"><input type="checkbox" id="cLbl" checked><span>Nokta isimlerini göster</span></label>
+  <h2 style="margin-top:12px">Yüklenen dosyalar</h2>
+  <div id="list"></div>
+  <button class="pbtn" id="bAdd">KML / KMZ ekle</button>
+  <button class="row" id="bDelM" style="width:100%;justify-content:center">Kaydedilen ölçümleri sil</button>
+  <button class="row" id="bDelP" style="width:100%;justify-content:center">Sorgulanan parselleri sil</button>
+  <button class="row" id="bClose" style="width:100%;justify-content:center;margin-top:4px">Kapat</button>
+</div>
+
+<input type="file" id="file" multiple hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tmcw/togeojson@5.8.1/dist/togeojson.umd.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const toast = (t, ms=2500) => { const e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(e._t); e._t=setTimeout(()=>e.style.display='none',ms); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Harita ve altlık ---------- */
+const map = L.map('map', {zoomControl:false, attributionControl:true, maxZoom:22}).setView([41.677, 26.555], 13);
+const gTile = k => L.tileLayer(`https://mt{s}.google.com/vt/lyrs=${k}&x={x}&y={y}&z={z}&hl=tr`,
+  {subdomains:'0123', maxZoom:22, maxNativeZoom:20, attribution:'© Google'});
+const bases = {s:gTile('s'), y:gTile('y'), m:gTile('m')};
+let base = 's';
+try { base = localStorage.getItem('base') || 's'; } catch(e){}
+bases[base].addTo(map);
+document.querySelectorAll('#seg button').forEach(b=>{
+  b.classList.toggle('on', b.dataset.k===base);
+  b.onclick = () => {
+    map.removeLayer(bases[base]); base=b.dataset.k; bases[base].addTo(map);
+    document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on', x===b));
+    try{localStorage.setItem('base',base)}catch(e){}
+  };
+});
+L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
+
+/* ---------- KML / KMZ ---------- */
+const files = [];   // {id,name,text,layer,visible}
+let showLabels = true;
+
+function styleOf(p){
+  return {
+    color: p.stroke || '#ffd400',
+    weight: p['stroke-width'] ? Math.max(1.5, +p['stroke-width']) : 2.5,
+    opacity: p['stroke-opacity'] ?? 1,
+    fillColor: p.fill || p.stroke || '#ffd400',
+    fillOpacity: p['fill-opacity'] ?? 0.15
+  };
+}
+
+function buildLayer(text){
+  const dom = new DOMParser().parseFromString(text, 'text/xml');
+  if (dom.querySelector('parsererror')) throw new Error('KML okunamadı');
+  const gj = toGeoJSON.kml(dom);
+  return L.geoJSON(gj, {
+    style: f => styleOf(f.properties || {}),
+    pointToLayer: (f, ll) => L.circleMarker(ll, {
+      radius:6, color:'#000', weight:1.5, fillColor:(f.properties||{})['marker-color'] || '#ffd400', fillOpacity:1 }),
+    onEachFeature: (f, lyr) => {
+      const p = f.properties || {};
+      let h = p.name ? `<b>${esc(p.name)}</b>` : '';
+      // Açıklama KML'den geldiği için düz metin olarak gösterilir
+      if (p.description) h += `<div style="margin-top:4px;white-space:pre-wrap">${esc(String(p.description).replace(/<[^>]+>/g,' '))}</div>`;
+      if (f.geometry && f.geometry.type === 'Point') {
+        const [x,y] = f.geometry.coordinates;
+        h += `<div style="margin-top:4px;color:#666">${y.toFixed(7)}, ${x.toFixed(7)}</div>`;
+      }
+      if (h) lyr.bindPopup(h);
+      if (p.name && f.geometry && f.geometry.type === 'Point')
+        lyr.bindTooltip(esc(p.name), {permanent:true, direction:'right', offset:[6,0], className:'lbl'});
+    }
+  });
+}
+
+function applyLabels(){
+  files.forEach(f => f.layer.eachLayer(l => {
+    const t = l.getTooltip && l.getTooltip();
+    if (!t) return;
+    if (showLabels && f.visible) l.openTooltip(); else l.closeTooltip();
+  }));
+}
+
+function addFile(name, text, fit=true, visible=true){
+  let layer;
+  try { layer = buildLayer(text); } catch(e){ toast(`${name}: ${e.message}`); return; }
+  const f = {id: Date.now()+Math.random(), name, text, layer, visible};
+  files.push(f);
+  if (visible) layer.addTo(map);
+  if (fit && layer.getBounds().isValid()) map.fitBounds(layer.getBounds(), {padding:[30,30], maxZoom:19});
+  applyLabels(); renderList(); save();
+  return f;
+}
+
+async function readUpload(file){
+  const n = file.name.toLowerCase();
+  if (n.endsWith('.kmz')) {
+    const zip = await JSZip.loadAsync(file);
+    const kml = Object.values(zip.files).find(z => z.name.toLowerCase().endsWith('.kml'));
+    if (!kml) throw new Error('KMZ içinde KML bulunamadı');
+    return kml.async('string');
+  }
+  return file.text();
+}
+
+$('file').onchange = async e => {
+  for (const file of e.target.files) {
+    try { addFile(file.name, await readUpload(file)); toast(`${file.name} yüklendi`); }
+    catch(err){ toast(`${file.name}: ${err.message}`); }
+  }
+  e.target.value = '';
+};
+$('bFile').onclick = $('bAdd').onclick = () => $('file').click();
+
+function renderList(){
+  $('list').innerHTML = files.length ? '' : '<div style="color:#999;padding:6px 0">Henüz dosya yok.</div>';
+  files.forEach(f => {
+    const r = document.createElement('div'); r.className='row';
+    const cb = document.createElement('input'); cb.type='checkbox'; cb.checked=f.visible;
+    cb.onchange = () => { f.visible=cb.checked; cb.checked ? f.layer.addTo(map) : map.removeLayer(f.layer); applyLabels(); save(); };
+    const s = document.createElement('span'); s.textContent = f.name;
+    const z = document.createElement('button'); z.textContent='Git';
+    z.onclick = () => { const b=f.layer.getBounds(); if(b.isValid()){ map.fitBounds(b,{padding:[30,30],maxZoom:19}); $('panel').classList.remove('open'); } };
+    const d = document.createElement('button'); d.textContent='Sil';
+    d.onclick = () => { map.removeLayer(f.layer); files.splice(files.indexOf(f),1); renderList(); save(); };
+    r.append(cb, s, z, d); $('list').append(r);
+  });
+}
+
+function save(){
+  try { localStorage.setItem('kmls', JSON.stringify(files.map(f=>({name:f.name,text:f.text,visible:f.visible})))); }
+  catch(e){ toast('Dosya tarayıcı belleğine sığmadı; yeniden açılınca tekrar yüklemen gerekebilir', 4000); }
+}
+try {
+  const saved = JSON.parse(localStorage.getItem('kmls') || '[]');
+  saved.forEach(s => addFile(s.name, s.text, false, s.visible !== false));
+  const all = files.filter(f=>f.visible).map(f=>f.layer.getBounds()).filter(b=>b.isValid());
+  if (all.length) map.fitBounds(all.reduce((a,b)=>a.extend(b), L.latLngBounds(all[0].getSouthWest(), all[0].getNorthEast())), {padding:[30,30], maxZoom:19});
+} catch(e){}
+
+$('cLbl').onchange = e => { showLabels = e.target.checked; applyLabels(); };
+map.on('zoomend', () => { if (showLabels) applyLabels(); });
+
+/* ---------- Konum ---------- */
+let me = null, meDot = null, meAcc = null, cone = null, follow = false, watchId = null, heading = null;
+
+function coneIcon(){
+  return L.divIcon({className:'', iconSize:[60,60], iconAnchor:[30,30],
+    html:`<svg width="60" height="60" viewBox="0 0 60 60" style="transform:rotate(${heading||0}deg)">
+      <path d="M30 30 L18 4 A28 28 0 0 1 42 4 Z" fill="rgba(30,136,255,.35)"/></svg>`});
+}
+
+function onPos(p){
+  const {latitude:la, longitude:lo, accuracy:acc, altitude:alt} = p.coords;
+  me = L.latLng(la, lo);
+  if (!meDot) {
+    meAcc = L.circle(me, {radius:acc, color:'#1e88ff', weight:1, fillOpacity:.12, interactive:false}).addTo(map);
+    meDot = L.circleMarker(me, {radius:8, color:'#fff', weight:3, fillColor:'#1e88ff', fillOpacity:1}).addTo(map);
+    map.setView(me, Math.max(map.getZoom(), 17));
+  } else { meDot.setLatLng(me); meAcc.setLatLng(me).setRadius(acc); }
+  if (heading !== null) { if(!cone) cone = L.marker(me,{icon:coneIcon(),interactive:false}).addTo(map); else cone.setLatLng(me); }
+  if (follow) map.panTo(me, {animate:true});
+  $('info').innerHTML = `<b>Konum</b> ${la.toFixed(7)}, ${lo.toFixed(7)}<br>Doğruluk ±${acc.toFixed(1)} m` +
+    (alt != null ? ` · Yükseklik ${alt.toFixed(1)} m` : '');
+}
+function onErr(e){
+  const m = {1:'Konum izni verilmedi. Ayarlar › Gizlilik › Konum Servisleri › Safari Web Siteleri',2:'Konum alınamadı',3:'Konum zaman aşımı'}[e.code] || e.message;
+  $('info').textContent = m; toast(m, 5000);
+}
+function startGeo(){
+  if (!('geolocation' in navigator)) { onErr({message:'Bu cihazda konum yok'}); return; }
+  if (watchId === null) watchId = navigator.geolocation.watchPosition(onPos, onErr, {enableHighAccuracy:true, maximumAge:0, timeout:20000});
+}
+startGeo();
+
+$('bLoc').onclick = () => {
+  startGeo();
+  if (!me) { toast('Konum bekleniyor…'); return; }
+  follow = !follow;
+  $('bLoc').classList.toggle('on', follow);
+  if (follow) map.setView(me, Math.max(map.getZoom(), 17));
+};
+map.on('dragstart', () => { if (follow) { follow=false; $('bLoc').classList.remove('on'); } });
+
+/* ---------- Pusula (iOS izin ister) ---------- */
+function onOrient(e){
+  const h = e.webkitCompassHeading ?? (e.alpha != null ? 360 - e.alpha : null);
+  if (h == null) return;
+  heading = h;
+  if (me) { if (!cone) cone = L.marker(me,{icon:coneIcon(),interactive:false}).addTo(map); else cone.setIcon(coneIcon()); }
+}
+$('bCompass').onclick = async () => {
+  if (heading !== null || $('bCompass').classList.contains('on')) {
+    window.removeEventListener('deviceorientation', onOrient); heading=null;
+    if (cone) { map.removeLayer(cone); cone=null; }
+    $('bCompass').classList.remove('on'); return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted') { toast('Pusula izni verilmedi'); return; }
+    }
+    window.addEventListener('deviceorientation', onOrient);
+    $('bCompass').classList.add('on');
+  } catch(e){ toast('Pusula açılamadı'); }
+};
+
+/* ---------- Haritaya dokun: koordinat + bana uzaklık ---------- */
+// Ölçüm ve parsel modunda dokunuşu 'preclick' ile al: KML poligonları açılır pencere
+// açarken 'click' olayını durduruyor, 'preclick' ise her zaman haritaya ulaşıyor.
+map.on('preclick', e => {
+  if (mMode) addVertex($('mSnap').checked ? snap(e.latlng) : e.latlng);
+  else if (pOpen && pView === 'map') queryPoint(e.latlng);
+});
+map.on('click', e => {
+  if (mMode || pOpen) return;
+  const ll = e.latlng;
+  let h = `${ll.lat.toFixed(7)}, ${ll.lng.toFixed(7)}`;
+  if (me) {
+    const d = me.distanceTo(ll);
+    const brg = (Math.atan2(
+      Math.sin((ll.lng-me.lng)*Math.PI/180)*Math.cos(ll.lat*Math.PI/180),
+      Math.cos(me.lat*Math.PI/180)*Math.sin(ll.lat*Math.PI/180) - Math.sin(me.lat*Math.PI/180)*Math.cos(ll.lat*Math.PI/180)*Math.cos((ll.lng-me.lng)*Math.PI/180)
+    )*180/Math.PI + 360) % 360;
+    h += `<br>Bana uzaklık: <b>${d < 1000 ? d.toFixed(1)+' m' : (d/1000).toFixed(3)+' km'}</b> · Yön ${brg.toFixed(0)}°`;
+  }
+  L.popup().setLatLng(ll).setContent(h).openOn(map);
+});
+
+/* ---------- Ölçüm: mesafe / alan ---------- */
+const RE = 6378137, d2r = Math.PI/180;
+const nf = (v,d) => v.toLocaleString('tr-TR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const fmtLen = m => m < 1000 ? nf(m,2)+' m' : nf(m/1000,3)+' km';
+const fmtArea = a => `${nf(a,2)} m² · ${nf(a/1000,3)} dönüm` + (a >= 10000 ? ` · ${nf(a/10000,4)} ha` : '');
+// Elipsoid yüzeyinde jeodezik alan (Leaflet.draw ile aynı formül)
+function geoArea(ll){
+  let a = 0;
+  for (let i=0; i<ll.length; i++){
+    const p1 = ll[i], p2 = ll[(i+1) % ll.length];
+    a += (p2.lng-p1.lng)*d2r * (2 + Math.sin(p1.lat*d2r) + Math.sin(p2.lat*d2r));
+  }
+  return Math.abs(a*RE*RE/2);
+}
+function lenOf(ll, closed){
+  let s = 0;
+  for (let i=1; i<ll.length; i++) s += ll[i-1].distanceTo(ll[i]);
+  if (closed && ll.length > 2) s += ll[ll.length-1].distanceTo(ll[0]);
+  return s;
+}
+
+let mMode = null, verts = [], shape = null;
+const segs = L.layerGroup().addTo(map);
+const saved = L.featureGroup().addTo(map);
+const vIcon = L.divIcon({className:'vtx', iconSize:[18,18], iconAnchor:[9,9]});
+const isArea = () => mMode === 'area' && verts.length > 2;
+const pts = () => verts.map(v => v.getLatLng());
+
+function segLabels(ll, closed, group){
+  const n = closed ? ll.length : ll.length-1;
+  for (let i=0; i<n; i++){
+    const a = ll[i], b = ll[(i+1) % ll.length];
+    L.tooltip({permanent:true, direction:'center', className:'segl', interactive:false})
+      .setLatLng([(a.lat+b.lat)/2, (a.lng+b.lng)/2]).setContent(fmtLen(a.distanceTo(b))).addTo(group);
+  }
+}
+function resultHtml(ll, area){
+  if (!area) return ll.length < 2 ? 'Haritaya dokunarak nokta ekle'
+    : `Toplam: <b>${fmtLen(lenOf(ll))}</b> · ${ll.length} nokta`;
+  return ll.length < 3 ? `Alan için en az 3 nokta (${ll.length})`
+    : `Alan: <b>${fmtArea(geoArea(ll))}</b><br>Çevre: ${fmtLen(lenOf(ll,true))}`;
+}
+function redraw(){
+  const ll = pts();
+  if (shape) { map.removeLayer(shape); shape = null; }
+  segs.clearLayers();
+  const st = {color:'#ff3b30', weight:3, fillColor:'#ff3b30', fillOpacity:.2, interactive:false};
+  if (ll.length > 1) shape = (isArea() ? L.polygon(ll, st) : L.polyline(ll, st)).addTo(map);
+  segLabels(ll, isArea(), segs);
+  $('mRes').innerHTML = resultHtml(ll, mMode === 'area');
+}
+function addVertex(ll){
+  const m = L.marker(ll, {icon:vIcon, draggable:true, autoPan:true}).addTo(map);
+  m.on('drag', redraw);
+  m.on('click', () => { if (m === verts[0] && isArea()) saveMeasure(); });
+  verts.push(m); redraw();
+}
+function clearCur(){ verts.forEach(v => map.removeLayer(v)); verts = []; redraw(); }
+
+// KML köşe noktalarına yakalama (22 px içinde)
+function kmlVerts(){
+  const out = [];
+  const walk = a => a.forEach(x => Array.isArray(x) ? walk(x) : out.push(x));
+  const visit = l => {
+    if (l.getLatLngs) walk(l.getLatLngs());
+    else if (l.getLatLng) out.push(l.getLatLng());
+    else if (l.eachLayer) l.eachLayer(visit);
+  };
+  files.filter(f => f.visible).forEach(f => f.layer.eachLayer(visit));
+  parcels.eachLayer(visit);   // sorgulanan parsellerin köşeleri de
+  return out;
+}
+function snap(ll){
+  const p = map.latLngToContainerPoint(ll);
+  let best = null, bd = 22;
+  for (const v of kmlVerts()){
+    const d = map.latLngToContainerPoint(v).distanceTo(p);
+    if (d < bd) { bd = d; best = v; }
+  }
+  return best ? L.latLng(best.lat, best.lng) : ll;
+}
+
+function setMode(m){
+  mMode = m;
+  document.querySelectorAll('#mSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  redraw();
+}
+function openMeasure(){
+  map.closePopup(); if (pOpen) closeParsel();
+  $('mBar').style.display = 'block'; $('info').style.display = 'none';
+  $('bMeasure').classList.add('on'); setMode(mMode || 'len');
+}
+function closeMeasure(){
+  clearCur(); mMode = null;
+  $('mBar').style.display = 'none'; $('info').style.display = '';
+  $('bMeasure').classList.remove('on');
+}
+function saveMeasure(){
+  const ll = pts(), area = isArea();
+  if (ll.length < 2) { toast('Önce en az 2 nokta ekle'); return; }
+  const g = L.featureGroup();
+  const st = {color:'#00e5ff', weight:3, fillColor:'#00e5ff', fillOpacity:.15};
+  const shp = (area ? L.polygon(ll, st) : L.polyline(ll, st)).addTo(g);
+  const txt = area ? fmtArea(geoArea(ll)) : fmtLen(lenOf(ll));
+  shp.bindTooltip(txt, {permanent:true, direction:'center', className:'res'});
+  shp.bindPopup(resultHtml(ll, area).replace(/<b>/g,'<b style="color:#000">'));
+  g.addTo(saved);
+  toast('Ölçüm kaydedildi: ' + txt);
+  clearCur();
+}
+
+$('bMeasure').onclick = () => mMode ? closeMeasure() : openMeasure();
+document.querySelectorAll('#mSeg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+$('mX').onclick = closeMeasure;
+$('mUndo').onclick = () => { const v = verts.pop(); if (v) map.removeLayer(v); redraw(); };
+$('mClr').onclick = clearCur;
+$('mSave').onclick = saveMeasure;
+$('mGps').onclick = () => me ? addVertex(L.latLng(me.lat, me.lng)) : toast('Konum henüz alınamadı');
+$('bDelM').onclick = () => { saved.clearLayers(); toast('Ölçümler silindi'); };
+// Ölçüm / parsel seçimi sırasında KML açılır pencereleri araya girmesin
+map.on('popupopen', e => { if (mMode || pOpen) map.closePopup(e.popup); });
+
+/* ---------- TKGM parsel sorgu ---------- */
+const API = 'https://cbsapi.tkgm.gov.tr/megsiswebapi.v3.1/api/';
+const PROXY = 'tkgm-proxy.php?p=';          // index.html ile aynı klasörde
+let useProxy = false;
+try { useProxy = localStorage.getItem('tkgmProxy') === '1'; } catch(e){}
+
+async function getJson(url){
+  const r = await fetch(url, {headers:{Accept:'application/json'}});
+  const t = await r.text();
+  let j;
+  try { j = JSON.parse(t); }
+  catch(e){
+    const m = t.match(/<string[^>]*>([\s\S]*?)<\/string>/i);
+    if (m) throw new Error(m[1].trim());
+    throw new Error(r.status === 404 && url.startsWith(PROXY) ? 'tkgm-proxy.php sunucuda bulunamadı' : `Sunucu yanıtı okunamadı (HTTP ${r.status})`);
+  }
+  if (typeof j === 'string') throw new Error(j.replace(/[.,]+$/, '.'));   // ör. "Günlük sorgu limitini aştınız."
+  if (j && (j.Message || j.message)) throw new Error(j.Message || j.message);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return j;
+}
+async function tkgm(path){
+  if (!useProxy) {
+    try { return await getJson(API + path); }
+    catch(e){
+      if (!(e instanceof TypeError)) throw e;   // TypeError = ağ / CORS engeli → vekile geç
+      useProxy = true; try{localStorage.setItem('tkgmProxy','1')}catch(_){}
+    }
+  }
+  return getJson(PROXY + encodeURIComponent(path));
+}
+
+// TKGM'nin kendi il numaraları (plaka kodu DEĞİL) — parselsorgu.tkgm.gov.tr ilListe.json
+const IL = [[23,"Adana"],[24,"Adıyaman"],[25,"Afyonkarahisar"],[26,"Ağrı"],[90,"Aksaray"],[27,"Amasya"],[28,"Ankara"],[29,"Antalya"],[97,"Ardahan"],[30,"Artvin"],[31,"Aydın"],[32,"Balıkesir"],[96,"Bartın"],[94,"Batman"],[91,"Bayburt"],[33,"Bilecik"],[34,"Bingöl"],[35,"Bitlis"],[36,"Bolu"],[37,"Burdur"],[38,"Bursa"],[39,"Çanakkale"],[40,"Çankırı"],[41,"Çorum"],[42,"Denizli"],[43,"Diyarbakır"],[103,"Düzce"],[44,"Edirne"],[45,"Elazığ"],[46,"Erzincan"],[47,"Erzurum"],[48,"Eskişehir"],[49,"Gaziantep"],[50,"Giresun"],[51,"Gümüşhane"],[52,"Hakkari"],[53,"Hatay"],[98,"Iğdır"],[54,"Isparta"],[56,"İstanbul"],[57,"İzmir"],[68,"Kahramanmaraş"],[100,"Karabük"],[92,"Karaman"],[58,"Kars"],[59,"Kastamonu"],[60,"Kayseri"],[101,"Kilis"],[93,"Kırıkkale"],[61,"Kırklareli"],[62,"Kırşehir"],[63,"Kocaeli"],[64,"Konya"],[65,"Kütahya"],[66,"Malatya"],[67,"Manisa"],[69,"Mardin"],[55,"Mersin"],[70,"Muğla"],[71,"Muş"],[72,"Nevşehir"],[73,"Niğde"],[74,"Ordu"],[102,"Osmaniye"],[75,"Rize"],[76,"Sakarya"],[77,"Samsun"],[85,"Şanlıurfa"],[78,"Siirt"],[79,"Sinop"],[95,"Şırnak"],[80,"Sivas"],[81,"Tekirdağ"],[82,"Tokat"],[83,"Trabzon"],[84,"Tunceli"],[86,"Uşak"],[87,"Van"],[99,"Yalova"],[88,"Yozgat"],[89,"Zonguldak"]];
+let pOpen = false, pView = 'map', pBusy = false;
+const parcels = L.featureGroup().addTo(map);
+const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e){} };
+
+function fillSelect(sel, items, ph, keep){
+  sel.innerHTML = `<option value="">${ph}</option>`;
+  items.forEach(it => { const o = document.createElement('option'); o.value = it.id; o.textContent = it.ad; sel.append(o); });
+  if (keep && items.some(it => String(it.id) === String(keep))) sel.value = keep;
+}
+const featList = j => (j.features || []).map(f => ({id:f.properties.id, ad:f.properties.text}))
+  .sort((a,b) => a.ad.localeCompare(b.ad, 'tr'));
+
+fillSelect($('sIl'), IL.map(([id,ad]) => ({id, ad})), 'İl seç', ls('pIl2') || 44);
+async function loadIlce(keep){
+  fillSelect($('sIlce'), [], 'İlçe yükleniyor…'); fillSelect($('sMah'), [], 'Mahalle / köy seç');
+  if (!$('sIl').value) return;
+  try { fillSelect($('sIlce'), featList(await tkgm('idariYapi/ilceListe/' + $('sIl').value)), 'İlçe seç', keep); if (keep) loadMah(ls('pMah2')); }
+  catch(e){ fillSelect($('sIlce'), [], 'İlçe listesi alınamadı'); toast(e.message, 5000); }
+}
+async function loadMah(keep){
+  fillSelect($('sMah'), [], 'Mahalle yükleniyor…');
+  if (!$('sIlce').value) { fillSelect($('sMah'), [], 'Mahalle / köy seç'); return; }
+  try { fillSelect($('sMah'), featList(await tkgm('idariYapi/mahalleListe/' + $('sIlce').value)), 'Mahalle / köy seç', keep); }
+  catch(e){ fillSelect($('sMah'), [], 'Mahalle listesi alınamadı'); toast(e.message, 5000); }
+}
+$('sIl').onchange = () => { ls('pIl2', $('sIl').value); loadIlce(); };
+$('sIlce').onchange = () => { ls('pIlce2', $('sIlce').value); loadMah(); };
+$('sMah').onchange = () => ls('pMah2', $('sMah').value);
+let ilceLoaded = false;
+
+const nAlan = v => { if (typeof v === 'number') return v; let s = String(v ?? '').trim();
+  if (s.includes(',') && s.includes('.')) s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g,'').replace(',', '.') : s.replace(/,/g,'');
+  else s = s.replace(',', '.'); return parseFloat(s); };
+
+function showParcel(f){
+  const p = f.properties || {};
+  const lyr = L.geoJSON(f, {style:{color:'#ff9100', weight:3, fillColor:'#ff9100', fillOpacity:.18}});
+  const poly = lyr.getLayers()[0];
+  const ll = poly && poly.getLatLngs ? poly.getLatLngs().flat(3) : [];
+  const resmi = nAlan(p.alan);
+  const rows = [
+    ['İl / İlçe', `${p.ilAd || ''} / ${p.ilceAd || ''}`],
+    ['Mahalle', p.mahalleAd], ['Mevki', p.mevkii],
+    ['Ada / Parsel', `${p.adaNo ?? ''} / ${p.parselNo ?? ''}`],
+    ['Tapu alanı', isFinite(resmi) ? nf(resmi,2) + ' m²' : p.alan],
+    ['Haritadan alan', ll.length > 2 ? nf(geoArea(ll),2) + ' m² (yaklaşık)' : ''],
+    ['Nitelik', p.nitelik], ['Pafta', p.pafta], ['Zemin durumu', p.zeminKmdurum]
+  ].filter(r => r[1] !== undefined && r[1] !== null && String(r[1]).trim() !== '' && String(r[1]).trim() !== '/');
+  const html = `<table>${rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
+  $('pRes').innerHTML = html;
+  const pop = L.popup({maxWidth:280}).setContent(html.replace('<table>','<table style="font-size:13px">'));
+  lyr.bindPopup(pop);
+  lyr.bindTooltip(`${p.adaNo ?? ''}/${p.parselNo ?? ''}`, {permanent:true, direction:'center', className:'plbl'});
+  const key = `${p.mahalleId ?? p.mahalleAd}/${p.adaNo}/${p.parselNo}`;
+  parcels.eachLayer(l => { if (l._key === key) parcels.removeLayer(l); });   // aynı parsel iki kez çizilmesin
+  lyr._key = key;
+  lyr.addTo(parcels);
+  const b = lyr.getBounds();
+  if (b.isValid()) map.fitBounds(b, {paddingTopLeft:[30,30], paddingBottomRight:[80, $('pBar').offsetHeight + 30], maxZoom:19});
+}
+
+async function runQuery(path){
+  if (pBusy) return; pBusy = true;
+  $('pRes').textContent = 'Sorgulanıyor…';
+  try {
+    const f = await tkgm(path);
+    if (!f || f.type !== 'Feature') throw new Error('Parsel bulunamadı');
+    showParcel(f);
+  } catch(e){
+    $('pRes').textContent = e instanceof TypeError ? 'TKGM servisine ulaşılamadı. İnternet bağlantını ve tkgm-proxy.php dosyasını kontrol et.' : e.message;
+  } finally { pBusy = false; }
+}
+const queryPoint = ll => runQuery(`parsel/${ll.lat.toFixed(7)}/${ll.lng.toFixed(7)}/`);
+
+$('pHere').onclick = () => me ? queryPoint(me) : toast('Konum henüz alınamadı');
+$('pGo').onclick = () => {
+  const m = $('sMah').value, a = $('iAda').value.trim(), p = $('iPar').value.trim();
+  if (!m) return toast('Mahalle / köy seç');
+  if (!/^\d+$/.test(a) || !/^\d+$/.test(p)) return toast('Ada ve parsel numara olmalı (ada yoksa 0 yaz)');
+  runQuery(`parsel/${m}/${a}/${p}`);
+};
+document.querySelectorAll('#pSeg button').forEach(b => b.onclick = () => {
+  pView = b.dataset.p;
+  document.querySelectorAll('#pSeg button').forEach(x => x.classList.toggle('on', x === b));
+  $('pMapV').style.display = pView === 'map' ? '' : 'none';
+  $('pApV').style.display = pView === 'ap' ? '' : 'none';
+  if (pView === 'ap' && !ilceLoaded) { ilceLoaded = true; loadIlce(ls('pIlce2')); }
+  if (pView === 'map') $('pRes').textContent = 'Parseli görmek için haritaya dokun.';
+});
+function openParsel(){
+  if (mMode) closeMeasure();
+  map.closePopup(); pOpen = true;
+  $('pBar').style.display = 'block'; $('info').style.display = 'none'; $('bParsel').classList.add('on');
+}
+function closeParsel(){
+  pOpen = false;
+  $('pBar').style.display = 'none'; $('info').style.display = ''; $('bParsel').classList.remove('on');
+}
+$('bParsel').onclick = () => pOpen ? closeParsel() : openParsel();
+$('pX').onclick = closeParsel;
+$('bDelP').onclick = () => { parcels.clearLayers(); toast('Parseller silindi'); };
+
+/* ---------- Panel ---------- */
+$('bMenu').onclick = () => $('panel').classList.toggle('open');
+$('bClose').onclick = () => $('panel').classList.remove('open');
+renderList();
+}
+</script>
+</body>
+</html>
