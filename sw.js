@@ -5,7 +5,7 @@
  * - Gezilen uydu karoları saklanır (en fazla KARO_SINIRI adet); daha önce bakılan yerler çekim yokken de görünür.
  * - TKGM sorguları hiçbir zaman saklanmaz.
  */
-const SURUM = 'kml-harita-v1';
+const SURUM = 'kml-harita-v2';
 const UYGULAMA = SURUM + '-uygulama';
 const KAROLAR = 'kml-harita-karolar';
 const KARO_SINIRI = 1500;

@@ -485,8 +485,7 @@ map.on('popupopen', e => { if (mMode || pOpen) map.closePopup(e.popup); });
 /* ---------- TKGM parsel sorgu ---------- */
 const API = 'https://cbsapi.tkgm.gov.tr/megsiswebapi.v3.1/api/';
 const PROXY = 'tkgm-proxy.php?p=';          // index.html ile aynı klasörde
-let useProxy = false;
-try { useProxy = localStorage.getItem('tkgmProxy') === '1'; } catch(e){}
+try { localStorage.removeItem('tkgmProxy'); } catch(e){}   // eski sürümlerin sakladığı kalıcı vekil kararını temizle
 
 async function getJson(url){
   // TKGM, Referer başlığında başka bir site görünce sorguyu reddediyor; bu yüzden gönderilmiyor
@@ -504,15 +503,19 @@ async function getJson(url){
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return j;
 }
+// Her sorgu önce TKGM'ye doğrudan gider. Yalnızca o sorgu ağ hatasıyla düşerse
+// aynı klasördeki tkgm-proxy.php denenir (varsa). Bu karar saklanmaz.
 async function tkgm(path){
-  if (!useProxy) {
-    try { return await getJson(API + path); }
-    catch(e){
-      if (!(e instanceof TypeError)) throw e;   // TypeError = ağ / CORS engeli → vekile geç
-      useProxy = true; try{localStorage.setItem('tkgmProxy','1')}catch(_){}
+  try { return await getJson(API + path); }
+  catch(e){
+    if (!(e instanceof TypeError)) throw e;          // TKGM cevap verdi (ör. bulunamadı) → olduğu gibi göster
+    try { return await getJson(PROXY + encodeURIComponent(path)); }
+    catch(e2){
+      if (String(e2.message).includes('tkgm-proxy.php') || e2 instanceof TypeError)
+        throw new Error('TKGM servisine ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.');
+      throw e2;
     }
   }
-  return getJson(PROXY + encodeURIComponent(path));
 }
 
 // TKGM'nin kendi il numaraları (plaka kodu DEĞİL) — parselsorgu.tkgm.gov.tr ilListe.json
