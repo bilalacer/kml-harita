@@ -5,9 +5,9 @@
  * - Gezilen uydu karoları saklanır (en fazla KARO_SINIRI adet); daha önce bakılan yerler çekim yokken de görünür.
  * - TKGM sorguları hiçbir zaman saklanmaz.
  */
-const SURUM = 'kml-harita-v2';
+const SURUM = 'kml-harita-v3';
 const UYGULAMA = SURUM + '-uygulama';
-const KAROLAR = 'kml-harita-karolar';
+const KAROLAR = 'kml-harita-karolar-v2';   // eski (bozuk karo içerebilen) depo silinir
 const KARO_SINIRI = 1500;
 
 const DOSYALAR = [
@@ -44,16 +44,19 @@ self.addEventListener('fetch', e => {
   // TKGM: her zaman internetten, asla saklama
   if (url.hostname.endsWith('tkgm.gov.tr') || url.pathname.endsWith('.php')) return;
 
-  // Uydu karoları: önce saklanan, yoksa internetten al ve sakla
+  // Uydu karoları: önce internet (bozuk ya da eski karo kalmasın), internet yoksa saklanan
   if (url.hostname.endsWith('google.com') && url.pathname.startsWith('/vt')) {
+    const anahtar = req.url.replace(/&_r=\d+$/, '');   // yeniden deneme eki aynı karoyu bozmasın
     e.respondWith(
-      caches.open(KAROLAR).then(async c => {
-        const kayitli = await c.match(req);
-        if (kayitli) return kayitli;
-        const yanit = await fetch(req);
-        if (yanit.ok || yanit.type === 'opaque') { await c.put(req, yanit.clone()); karoSiniri(); }
-        return yanit;
-      })
+      fetch(req)
+        .then(yanit => {
+          if (yanit.ok || yanit.type === 'opaque') {
+            const kopya = yanit.clone();
+            caches.open(KAROLAR).then(c => c.put(anahtar, kopya)).then(karoSiniri);
+          }
+          return yanit;
+        })
+        .catch(async () => (await caches.match(anahtar)) || Response.error())
     );
     return;
   }

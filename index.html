@@ -155,6 +155,13 @@ const map = L.map('map', {zoomControl:false, attributionControl:true, maxZoom:22
 const gTile = k => L.tileLayer(`https://mt{s}.google.com/vt/lyrs=${k}&x={x}&y={y}&z={z}&hl=tr`,
   {subdomains:'0123', maxZoom:22, maxNativeZoom:20, attribution:'© Google'});
 const bases = {s:gTile('s'), y:gTile('y'), m:gTile('m')};
+// Yüklenemeyen karoyu birkaç kez yeniden dene (mobil veride anlık kesintiler için)
+Object.values(bases).forEach(l => l.on('tileerror', e => {
+  const t = e.tile, n = (t._r || 0) + 1;
+  if (n > 4) return;
+  t._r = n;
+  setTimeout(() => { t.src = t.src.replace(/&_r=\d+$/, '') + '&_r=' + n; }, 1200 * n);
+}));
 let base = 's';
 try { base = localStorage.getItem('base') || 's'; } catch(e){}
 bases[base].addTo(map);
@@ -631,7 +638,7 @@ renderList();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost'))
   navigator.serviceWorker.register('sw.js').catch(() => {});
 window.addEventListener('offline', () => toast('İnternet yok: harita, KML, konum ve ölçüm çalışır; yeni uydu görüntüsü ve parsel sorgusu çalışmaz', 4000));
-window.addEventListener('online', () => toast('İnternet bağlantısı geri geldi'));
+window.addEventListener('online', () => { toast('İnternet bağlantısı geri geldi'); bases[base].redraw(); });
 }
 </script>
 </body>
