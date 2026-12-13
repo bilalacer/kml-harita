@@ -131,6 +131,7 @@
     <button data-k="m">Yol</button>
   </div>
   <label class="row"><input type="checkbox" id="cLbl" checked><span>Nokta isimlerini göster</span></label>
+  <label class="row"><input type="checkbox" id="cOut"><span>KML alanlarını sadece çerçeve göster</span></label>
   <h2 style="margin-top:12px">Yüklenen dosyalar</h2>
   <div id="list"></div>
   <button class="pbtn" id="bAdd">KML / KMZ ekle</button>
@@ -179,7 +180,20 @@ L.control.scale({imperial:false, position:'bottomleft'}).addTo(map);
 const files = [];   // {id,name,text,layer,visible}
 let showLabels = true;
 
+// KML alanları: true = sadece çerçeve (varsayılan), false = KML'deki dolgu
+let outlineOnly = true;
+try { outlineOnly = localStorage.getItem('kmlOutline') !== '0'; } catch(e){}
+
 function styleOf(p){
+  if (outlineOnly) {
+    // Çerçeve: KML'de çizgi rengi yoksa dolgu rengini kullan, her zaman görünür kalınlıkta
+    return {
+      color: p.stroke || p.fill || '#ffd400',
+      weight: Math.max(2.5, +p['stroke-width'] || 0),
+      opacity: 1,
+      fillOpacity: 0          // dolgu görünmez ama alanın içine dokununca bilgi yine açılır
+    };
+  }
   return {
     color: p.stroke || '#ffd400',
     weight: p['stroke-width'] ? Math.max(1.5, +p['stroke-width']) : 2.5,
@@ -279,6 +293,12 @@ try {
 } catch(e){}
 
 $('cLbl').onchange = e => { showLabels = e.target.checked; applyLabels(); };
+$('cOut').checked = outlineOnly;
+$('cOut').onchange = e => {
+  outlineOnly = e.target.checked;
+  try { localStorage.setItem('kmlOutline', outlineOnly ? '1' : '0'); } catch(_){}
+  files.forEach(f => f.layer.setStyle(ft => styleOf(ft.properties || {})));
+};
 map.on('zoomend', () => { if (showLabels) applyLabels(); });
 
 /* ---------- Konum ---------- */
